@@ -30,7 +30,21 @@ const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).repl
 const randomToken = (n = 32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 const rid = p => p + '_' + randomToken(9);
 async function sha(text) { return b64url(await crypto.subtle.digest('SHA-256', enc.encode(text))); }
-const hashWith = (env, kind, v) => sha(`${kind}|${env.SESSION_SECRET || 'dev-only'}|${v}`);
+// Secrets: a Worker secret of the same name wins; otherwise a random value is created once and kept in D1
+// (settings 'secret:<name>', never returned by the API). Same idea as the Perfect Hosts KV session secret.
+const secretCache = {};
+async function secret(env, name) {
+  if (env[name]) return env[name];
+  if (secretCache[name]) return secretCache[name];
+  const key = 'secret:' + name;
+  let r = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
+  if (!r) {
+    await env.DB.prepare('INSERT OR IGNORE INTO settings (key,value,updated_at) VALUES (?,?,?)').bind(key, randomToken(32), now()).run();
+    r = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
+  }
+  return (secretCache[name] = r.value);
+}
+const hashWith = async (env, kind, v) => sha(`${kind}|${await secret(env, 'SESSION_SECRET')}|${v}`);
 
 export default {
   async fetch(request, env, ctx) {
@@ -339,7 +353,7 @@ async function api(request, env, url, me, ctx) {
 
   // site state
   if (path === 'settings' && m === 'GET') {
-    const { results } = await env.DB.prepare('SELECT key, value, updated_at FROM settings').all();
+    const { results } = await env.DB.prepare("SELECT key, value, updated_at FROM settings WHERE key NOT LIKE 'secret:%'").all();
     return json(Object.fromEntries(results.map(x => [x.key, x.value])));
   }
   if (path === 'settings' && m === 'PUT') {
@@ -444,7 +458,7 @@ async function hit(request, env, url) {
   const country = (request.cf && request.cf.country) || 'XX';
   const campaign = clip(b.c, 80).toLowerCase().replace(/[^a-z0-9_.-]/g, '');
   const device = /mobile|iphone|android/i.test(ua) ? 'mobile' : /ipad|tablet/i.test(ua) ? 'tablet' : 'desktop';
-  const vhash = await sha(`${env.STATS_SECRET || 'dev'}|${d}|${request.headers.get('CF-Connecting-IP') || ''}|${ua}`);
+  const vhash = await sha(`${await secret(env, 'STATS_SECRET')}|${d}|${request.headers.get('CF-Connecting-IP') || ''}|${ua}`);
   const first = await env.DB.prepare('INSERT OR IGNORE INTO stats_visitors (day,vhash) VALUES (?,?)').bind(d, vhash).run();
   const v = first.meta.changes ? 1 : 0;
   const dims = [['total', 'all'], ['page', page], ['country', country], ['device', device]];
