@@ -1,0 +1,30 @@
+name = "survivor-b-site"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+account_id = "d78904fc8cc9be2dd39066e83e1989ff"   # Mirebound (info@mirebound.com)
+
+[assets]
+directory = "./public/"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "survivor-b"
+database_id = "d28a5464-f06d-49df-85de-9851c6d6cdeb"
+migrations_dir = "migrations"
+
+# Nightly clean-up: drops yesterday's visitor hashes, expired sessions and sign-in links
+[triggers]
+crons = ["15 3 * * *"]
+
+[vars]
+SITE_NAME = "Survivor B"
+MAIL_FROM = "Survivor B <noreply@mirebound.com>"   # guess: needs a verified sending domain
+
+# Secrets (set in the dashboard under Settings > Variables and secrets, or `wrangler secret put`):
+#   SESSION_SECRET    random 32+ chars, signs nothing but salts session and token hashes
+#   STATS_SECRET      random 32+ chars, salts the daily visitor hash
+#   RESEND_API_KEY    sends sign-in and invite emails
+#   BOOTSTRAP_TOKEN   one-time owner sign-in before email works: /login/bootstrap?token=...
+#   MAILERLITE_TOKEN, MAILERLITE_GROUP_ID   newsletter signup (same as Perfect Hosts)

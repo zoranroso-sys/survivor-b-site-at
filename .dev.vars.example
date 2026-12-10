@@ -1,0 +1,3 @@
+SESSION_SECRET=dev-session-secret-0123456789abcdef
+STATS_SECRET=dev-stats-secret-0123456789abcdef
+BOOTSTRAP_TOKEN=dev-bootstrap
